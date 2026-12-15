@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generateWordSearch, validateWordList } from "./wordSearch.js";
+import {
+  generateWordSearch,
+  getWordSelection,
+  validateWordList,
+} from "./wordSearch.js";
 
 function gridContainsWord(grid, word) {
   const directions = [
@@ -93,4 +97,50 @@ test("generates a puzzle for the maximum twenty-word list", () => {
   for (const word of words) {
     assert.ok(gridContainsWord(grid, word), `${word} should be hidden in the grid`);
   }
+});
+
+test("recognizes forward and backward straight-line word selections", () => {
+  const grid = [
+    ["C", "A", "T"],
+    ["X", "Y", "Z"],
+    ["T", "A", "C"],
+  ];
+  const words = ["CAT", "XYZ"];
+
+  assert.deepEqual(
+    getWordSelection(grid, { x: 0, y: 0 }, { x: 2, y: 0 }, words),
+    {
+      path: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 2, y: 0 },
+      ],
+      wordIndex: 0,
+    },
+  );
+  assert.equal(
+    getWordSelection(grid, { x: 2, y: 2 }, { x: 0, y: 2 }, words)?.wordIndex,
+    0,
+  );
+  assert.equal(
+    getWordSelection(grid, { x: 0, y: 1 }, { x: 2, y: 1 }, words)?.wordIndex,
+    1,
+  );
+});
+
+test("rejects bent selections and already-found words", () => {
+  const grid = [
+    ["C", "A", "T"],
+    ["X", "Y", "Z"],
+  ];
+  const words = ["CAT", "XYZ"];
+
+  assert.equal(
+    getWordSelection(grid, { x: 0, y: 0 }, { x: 1, y: 1 }, words),
+    null,
+  );
+  assert.equal(
+    getWordSelection(grid, { x: 0, y: 0 }, { x: 2, y: 0 }, words, [0]),
+    null,
+  );
 });

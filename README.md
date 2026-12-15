@@ -24,6 +24,8 @@ characters long. The list must contain 6–20 words.
 
 - **Edit word list** returns to the editor with your entries preserved.
 - **Regenerate puzzle** makes a new arrangement using the same words.
+- **Play puzzle** lets you select a word's first and last letters. Found words
+  are circled and crossed off, and **Start over** clears the current search.
 - **Show grid lines** toggles the cell borders, which are off by default. The
   setting is reflected in the printed puzzle; the outer grid border remains.
 - **Print puzzle** opens the browser's print dialog. The print layout includes

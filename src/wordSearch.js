@@ -133,3 +133,33 @@ export function generateWordSearch(words) {
 
   throw new Error("Could not fit these words in a 20 × 20 grid. Please try again.");
 }
+
+export function getWordSelection(grid, start, end, words, foundWordIndices = []) {
+  if (!start || !end || (start.x === end.x && start.y === end.y)) {
+    return null;
+  }
+
+  const deltaX = end.x - start.x;
+  const deltaY = end.y - start.y;
+  if (deltaX !== 0 && deltaY !== 0 && Math.abs(deltaX) !== Math.abs(deltaY)) {
+    return null;
+  }
+
+  const stepX = Math.sign(deltaX);
+  const stepY = Math.sign(deltaY);
+  const distance = Math.max(Math.abs(deltaX), Math.abs(deltaY));
+  const path = Array.from({ length: distance + 1 }, (_, index) => ({
+    x: start.x + index * stepX,
+    y: start.y + index * stepY,
+  }));
+  const selectedWord = path.map(({ x, y }) => grid[y][x]).join("");
+  const reversedWord = [...selectedWord].reverse().join("");
+  const foundIndices = new Set(foundWordIndices);
+  const wordIndex = words.findIndex(
+    (word, index) =>
+      !foundIndices.has(index) &&
+      (word === selectedWord || word === reversedWord),
+  );
+
+  return wordIndex === -1 ? null : { path, wordIndex };
+}
