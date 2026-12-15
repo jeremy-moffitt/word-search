@@ -410,10 +410,20 @@ textarea[aria-invalid="true"]:not(:focus) {
   padding: clamp(12px, 3vw, 25px);
 }
 
-.letter-grid {
+.letter-grid-wrap {
   width: 100%;
   max-width: 630px;
   margin: 0 auto;
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.letter-grid {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  position: relative;
+  z-index: 1;
   border: 1px solid #242927;
   table-layout: fixed;
   border-collapse: collapse;
@@ -421,6 +431,7 @@ textarea[aria-invalid="true"]:not(:focus) {
 }
 
 .letter-grid td {
+  position: relative;
   width: auto;
   height: auto;
   aspect-ratio: 1;
@@ -430,10 +441,38 @@ textarea[aria-invalid="true"]:not(:focus) {
   font-size: clamp(9px, 1.55vw, 16px);
   font-weight: 600;
   line-height: 1;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .letter-grid.show-grid-lines td {
   border-color: #242927;
+}
+
+.letter-grid.is-playing td {
+  cursor: pointer;
+  user-select: none;
+}
+
+.letter-grid td.is-selected {
+  background: #dcebe1;
+}
+
+.letter-grid td.is-preview {
+  background: transparent;
+}
+
+.letter-grid td.is-selected.is-preview {
+  background: #dcebe1;
+}
+
+.word-circles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
 }
 
 .grid-lines-toggle {
@@ -503,6 +542,12 @@ textarea[aria-invalid="true"]:not(:focus) {
   letter-spacing: 0.25px;
 }
 
+.word-list li.is-found {
+  color: #8a918b;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
 .word-dot {
   width: 6px;
   height: 6px;
@@ -518,6 +563,17 @@ textarea[aria-invalid="true"]:not(:focus) {
   color: #818881;
   font-size: 11px;
   line-height: 1.5;
+}
+
+.completion-message {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #eff6f0;
+  color: #35654a;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
 }
 
 .puzzle-actions {
@@ -682,9 +738,13 @@ textarea[aria-invalid="true"]:not(:focus) {
     box-shadow: none;
   }
 
-  .letter-grid {
+  .letter-grid-wrap {
     width: 100%;
     max-width: 145mm;
+  }
+
+  .letter-grid {
+    width: 100%;
     border: 0.5pt solid #000;
     border-collapse: collapse;
   }
@@ -698,6 +758,22 @@ textarea[aria-invalid="true"]:not(:focus) {
 
   .letter-grid.show-grid-lines td {
     border-color: #000;
+  }
+
+  .letter-grid td.is-selected,
+  .letter-grid td.is-preview {
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .letter-grid.show-grid-lines td.is-selected,
+  .letter-grid.show-grid-lines td.is-preview,
+  .letter-grid.show-grid-lines td.is-preview {
+    border-color: #000;
+  }
+
+  .completion-message {
+    display: none;
   }
 
   .word-list-heading h2 {

@@ -1,5 +1,9 @@
-import React, { useMemo, useState } from "react";
-import { generateWordSearch, validateWordList } from "./wordSearch.js";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  generateWordSearch,
+  getWordSelection,
+  validateWordList,
+} from "./wordSearch.js";
 
 const STARTER_WORDS = `GARDEN
 SUNSHINE
@@ -19,16 +23,125 @@ function BrandMark() {
   );
 }
 
+function WordCircles({ tableRef, foundPaths, previewPath }) {
+  const canvasRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    const canvas = canvasRef.current;
+    if (!table || !canvas) {
+      return undefined;
+    }
+
+    function drawCircles() {
+      const tableRect = table.getBoundingClientRect();
+      const scale = window.devicePixelRatio || 1;
+      canvas.width = Math.round(tableRect.width * scale);
+      canvas.height = Math.round(tableRect.height * scale);
+      canvas.style.width = `${tableRect.width}px`;
+      canvas.style.height = `${tableRect.height}px`;
+
+      const context = canvas.getContext("2d");
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.clearRect(0, 0, tableRect.width, tableRect.height);
+      context.lineWidth = 2;
+
+      function drawPath(path, isPreview) {
+        if (path.length < 2) {
+          return;
+        }
+
+        const startRect = table.rows[path[0].y].cells[path[0].x].getBoundingClientRect();
+        const endRect =
+          table.rows[path[path.length - 1].y].cells[path[path.length - 1].x]
+            .getBoundingClientRect();
+        const startX = startRect.left + startRect.width / 2 - tableRect.left;
+        const startY = startRect.top + startRect.height / 2 - tableRect.top;
+        const endX = endRect.left + endRect.width / 2 - tableRect.left;
+        const endY = endRect.top + endRect.height / 2 - tableRect.top;
+        const deltaX = endX - startX;
+        const deltaY = endY - startY;
+        const distance = Math.hypot(deltaX, deltaY);
+        const cellSize = Math.min(startRect.width, startRect.height);
+
+        context.save();
+        context.beginPath();
+        context.translate((startX + endX) / 2, (startY + endY) / 2);
+        context.rotate(Math.atan2(deltaY, deltaX));
+        context.setLineDash(isPreview ? [4, 4] : []);
+        context.strokeStyle = isPreview ? "#75a68a" : "#2e6552";
+        context.ellipse(
+          0,
+          0,
+          distance / 2 + cellSize * 0.5,
+          cellSize * 0.5,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        context.stroke();
+        context.restore();
+      }
+
+      foundPaths.forEach((path) => drawPath(path, false));
+      drawPath(previewPath, true);
+    }
+
+    drawCircles();
+    const resizeObserver = new ResizeObserver(drawCircles);
+    resizeObserver.observe(table);
+    return () => resizeObserver.disconnect();
+  }, [foundPaths, previewPath, tableRef]);
+
+  return <canvas ref={canvasRef} className="word-circles" aria-hidden="true" />;
+}
+
 function App() {
   const [wordInput, setWordInput] = useState(STARTER_WORDS);
   const [puzzle, setPuzzle] = useState(null);
   const [showGridLines, setShowGridLines] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [selectedStart, setSelectedStart] = useState(null);
+  const [hoveredEnd, setHoveredEnd] = useState(null);
+  const [foundPaths, setFoundPaths] = useState([]);
+  const [foundWordIndices, setFoundWordIndices] = useState([]);
   const [generationError, setGenerationError] = useState("");
+  const tableRef = useRef(null);
   const validation = useMemo(() => validateWordList(wordInput), [wordInput]);
+
+  const previewPath = useMemo(() => {
+    if (!puzzle || !isPlaying || !selectedStart || !hoveredEnd) {
+      return [];
+    }
+
+    return (
+      getWordSelection(
+        puzzle.grid,
+        selectedStart,
+        hoveredEnd,
+        puzzle.words,
+        foundWordIndices,
+      )?.path ?? []
+    );
+  }, [foundWordIndices, hoveredEnd, isPlaying, puzzle, selectedStart]);
+
+  const previewCellKeys = useMemo(
+    () => new Set(previewPath.map(({ x, y }) => `${x}-${y}`)),
+    [previewPath],
+  );
+
+  function resetSearch() {
+    setSelectedStart(null);
+    setHoveredEnd(null);
+    setFoundPaths([]);
+    setFoundWordIndices([]);
+  }
 
   function makePuzzle(words) {
     try {
       setPuzzle({ words, grid: generateWordSearch(words) });
+      setIsPlaying(false);
+      resetSearch();
       setGenerationError("");
     } catch (error) {
       setGenerationError(
@@ -46,8 +159,45 @@ function App() {
 
   function editWordList() {
     setPuzzle(null);
+    setIsPlaying(false);
+    resetSearch();
     setGenerationError("");
   }
+
+  function handleCellClick(x, y) {
+    if (!isPlaying || !puzzle) {
+      return;
+    }
+
+    if (!selectedStart) {
+      setSelectedStart({ x, y });
+      return;
+    }
+
+    const selection = getWordSelection(
+      puzzle.grid,
+      selectedStart,
+      { x, y },
+      puzzle.words,
+      foundWordIndices,
+    );
+
+    if (selection) {
+      setFoundPaths((paths) => [...paths, selection.path]);
+      setFoundWordIndices((indices) => [...indices, selection.wordIndex]);
+    }
+
+    setSelectedStart(null);
+    setHoveredEnd(null);
+  }
+
+  function startPlaying() {
+    resetSearch();
+    setIsPlaying(true);
+  }
+
+  const hasCompleted =
+    puzzle && foundWordIndices.length === puzzle.words.length;
 
   return (
     <div className="app-shell">
@@ -93,21 +243,69 @@ function App() {
                   />
                   <span>Show grid lines</span>
                 </label>
-                <table
-                  className={`letter-grid${showGridLines ? " show-grid-lines" : ""}`}
-                  aria-label="Word search letter grid"
-                >
-                  <tbody>
-                    {puzzle.grid.map((row, rowIndex) => (
-                      <tr key={rowIndex}>
-                        {row.map((letter, columnIndex) => (
-                          <td key={columnIndex}>{letter}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="grid-caption">Words may be horizontal, vertical, or diagonal.</p>
+                <div className="letter-grid-wrap">
+                  <table
+                    ref={tableRef}
+                    className={[
+                      "letter-grid",
+                      showGridLines ? "show-grid-lines" : "",
+                      isPlaying ? "is-playing" : "",
+                    ].filter(Boolean).join(" ")}
+                    aria-label="Word search letter grid"
+                    onMouseLeave={() => setHoveredEnd(null)}
+                  >
+                    <tbody>
+                      {puzzle.grid.map((row, rowIndex) => (
+                        <tr key={rowIndex}>
+                          {row.map((letter, columnIndex) => (
+                            <td
+                              key={columnIndex}
+                              className={[
+                                selectedStart?.x === columnIndex &&
+                                selectedStart?.y === rowIndex
+                                  ? "is-selected"
+                                  : "",
+                                previewCellKeys.has(`${columnIndex}-${rowIndex}`)
+                                  ? "is-preview"
+                                  : "",
+                              ].filter(Boolean).join(" ")}
+                              onClick={() => handleCellClick(columnIndex, rowIndex)}
+                              onMouseEnter={() => {
+                                if (selectedStart) {
+                                  setHoveredEnd({ x: columnIndex, y: rowIndex });
+                                }
+                              }}
+                              aria-label={
+                                isPlaying
+                                  ? `${letter}, row ${rowIndex + 1}, column ${columnIndex + 1}`
+                                  : undefined
+                              }
+                            >
+                              {letter}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {isPlaying && (
+                    <WordCircles
+                      tableRef={tableRef}
+                      foundPaths={foundPaths}
+                      previewPath={previewPath}
+                    />
+                  )}
+                </div>
+                <p className="grid-caption">
+                  {isPlaying
+                    ? "Select the first and last letter of a word."
+                    : "Words may be horizontal, vertical, or diagonal."}
+                </p>
+                {hasCompleted && (
+                  <p className="completion-message" role="status">
+                    Congratulations, you completed the word search!
+                  </p>
+                )}
               </div>
 
               <aside className="word-list-card" aria-labelledby="word-list-title">
@@ -119,7 +317,10 @@ function App() {
                 </div>
                 <ul className="word-list">
                   {puzzle.words.map((word, index) => (
-                    <li key={`${word}-${index}`}>
+                    <li
+                      key={`${word}-${index}`}
+                      className={foundWordIndices.includes(index) ? "is-found" : ""}
+                    >
                       <span className="word-dot" aria-hidden="true" />
                       {word}
                     </li>
@@ -134,6 +335,15 @@ function App() {
                 <span aria-hidden="true">←</span> Edit word list
               </button>
               <div className="action-group">
+                {!isPlaying && (
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    onClick={startPlaying}
+                  >
+                    <span aria-hidden="true">▶</span> Play puzzle
+                  </button>
+                )}
                 <button
                   className="button button-secondary"
                   type="button"
@@ -141,6 +351,15 @@ function App() {
                 >
                   <span aria-hidden="true">↻</span> Regenerate puzzle
                 </button>
+                {isPlaying && (
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    onClick={resetSearch}
+                  >
+                    <span aria-hidden="true">↺</span> Start over
+                  </button>
+                )}
                 <button className="button button-primary" type="button" onClick={() => window.print()}>
                   <span aria-hidden="true">▤</span> Print puzzle
                 </button>
